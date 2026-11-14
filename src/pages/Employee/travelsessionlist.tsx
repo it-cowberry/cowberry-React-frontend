@@ -835,30 +835,31 @@ export default function TravelSessions() {
 
               <div className="flex items-center gap-2 flex-wrap">
                 {/* Export button - Only show for HR role */}
-                {userRole === "HR" && (
-                  <button
-                    onClick={exportToCSV}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-xl ${
-                      isExporting
-                        ? "bg-gray-400 cursor-not-allowed"
-                        : "bg-lantern-blue-600 hover:bg-green-900"
-                    } text-white transition-all whitespace-nowrap`}
-                    title="Export grouped sessions with detailed farmer data"
-                    disabled={isExporting}
-                  >
-                    {isExporting ? (
-                      <>
-                        <FaSync className="animate-spin flex-shrink-0" />
-                        <span>Exporting...</span>
-                      </>
-                    ) : (
-                      <>
-                        <FaFileCsv className="flex-shrink-0" />
-                        <span>Export To CSV</span>
-                      </>
-                    )}
-                  </button>
-                )}
+                {userRole === "HR" ||
+                  (userRole === "ADMIN" && (
+                    <button
+                      onClick={exportToCSV}
+                      className={`flex items-center gap-2 px-4 py-2 rounded-xl ${
+                        isExporting
+                          ? "bg-gray-400 cursor-not-allowed"
+                          : "bg-lantern-blue-600 hover:bg-green-900"
+                      } text-white transition-all whitespace-nowrap`}
+                      title="Export grouped sessions with detailed farmer data"
+                      disabled={isExporting}
+                    >
+                      {isExporting ? (
+                        <>
+                          <FaSync className="animate-spin flex-shrink-0" />
+                          <span>Exporting...</span>
+                        </>
+                      ) : (
+                        <>
+                          <FaFileCsv className="flex-shrink-0" />
+                          <span>Export To CSV</span>
+                        </>
+                      )}
+                    </button>
+                  ))}
 
                 <button
                   onClick={manualRefresh}

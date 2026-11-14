@@ -35,10 +35,10 @@ interface ExportRow {
   Role: string;
   "Allocated Area": string;
   Date: string;
-  "Payable Distance(km)": number | string;
-  "Payable Amount (₹)": number | string;
-  "Total Distance (km)": number | string;
-  "Total Reimbursement (₹)": number | string;
+  "Payable Distance(km)": number;
+  "Payable Amount (₹)": number;
+  "Total Distance (km)": number;
+  "Total Reimbursement (₹)": number;
   "Start Time": string;
   "End Time": string;
   "Total Sessions": number;
@@ -51,6 +51,14 @@ interface ExportRow {
 }
 
 const REIMBURSEMENT_RATE_PER_KM = 3.5;
+
+// Headers that must be written as real numbers (and summed in the totals row)
+const NUMERIC_COLUMNS = [
+  "Payable Distance(km)",
+  "Payable Amount (₹)",
+  "Total Distance (km)",
+  "Total Reimbursement (₹)",
+];
 
 // Helper function to normalize status
 function normalizeStatus(status: string | undefined | null): string {
@@ -219,6 +227,10 @@ async function buildAndDownloadWorkbook(
     width: header.toLowerCase().includes("description") ? 30 : 18,
   }));
 
+  // 1-based column index lookup for every header
+  const colIndexByHeader = new Map<string, number>();
+  allHeaders.forEach((h, i) => colIndexByHeader.set(h, i + 1));
+
   const headerRow = sheet.getRow(1);
   headerRow.eachCell((cell) => {
     cell.fill = {
@@ -230,6 +242,7 @@ async function buildAndDownloadWorkbook(
     cell.alignment = { vertical: "middle", horizontal: "center" };
   });
 
+  // ---- Data rows ----
   sortedData.forEach((row) => {
     const rowData: Record<string, any> = {};
     baseHeaders.forEach((h) => {
@@ -250,9 +263,71 @@ async function buildAndDownloadWorkbook(
       });
     }
 
-    sheet.addRow(rowData);
+    const addedRow = sheet.addRow(rowData);
+
+    // Force the numeric columns to hold real numbers, not strings
+    NUMERIC_COLUMNS.forEach((h) => {
+      const colIdx = colIndexByHeader.get(h);
+      if (!colIdx) return;
+      const cell = addedRow.getCell(colIdx);
+      const raw = cell.value;
+      const num = typeof raw === "number" ? raw : parseFloat(String(raw ?? ""));
+      cell.value = Number.isFinite(num) ? num : 0;
+      cell.numFmt = "#,##0.00";
+      cell.alignment = { horizontal: "right" };
+    });
   });
 
+  // ---- Totals row using live formulas ----
+  const dataStartRow = 2;
+  const dataEndRow = 1 + sortedData.length; // header is row 1
+
+  const totalsRowData: Record<string, any> = {};
+  baseHeaders.forEach((h) => {
+    if (NUMERIC_COLUMNS.includes(h)) {
+      totalsRowData[h] = 0; // placeholder, replaced with formula below
+    } else if (h === "Employee Code") {
+      totalsRowData[h] = "TOTAL";
+    } else {
+      totalsRowData[h] = "";
+    }
+  });
+
+  const totalsRow = sheet.addRow(totalsRowData);
+
+  // Live SUBTOTAL formulas — recalculate on edit, ignore filtered-out rows
+  NUMERIC_COLUMNS.forEach((h) => {
+    const colIdx = colIndexByHeader.get(h);
+    if (!colIdx) return;
+
+    const colLetter = sheet.getColumn(colIdx).letter;
+    const range = `${colLetter}${dataStartRow}:${colLetter}${dataEndRow}`;
+    const cell = totalsRow.getCell(colIdx);
+
+    // SUBTOTAL(109, ...) = SUM of visible cells only.
+    // Change 109 → 9 if you want to sum ALL rows regardless of filters.
+    cell.value = { formula: `SUBTOTAL(109,${range})` } as any;
+    cell.numFmt = "#,##0.00";
+    cell.alignment = { horizontal: "right" };
+  });
+
+  // Style every cell in the totals row
+  totalsRow.eachCell({ includeEmpty: true }, (cell) => {
+    cell.font = { bold: true };
+    cell.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FFD9E1F2" },
+    };
+    cell.border = {
+      top: { style: "thin", color: { argb: "FF1F4E78" } },
+    };
+  });
+
+  // Freeze the header row
+  sheet.views = [{ state: "frozen", ySplit: 1 }];
+
+  // ---- Write & download ----
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -298,15 +373,14 @@ export async function exportTravelSessionsToExcel(
       (lastSessionEnd.getTime() - firstSessionStart.getTime()) / 60000,
     );
 
-    // Use the pre-calculated reimbursable distance from the group
-    // This already only includes approved sessions
+    // Reimbursable distance (approved sessions only)
     const totalDistanceExcludingFirst = group.reimbursableDistance;
     const reimbursementAmount = (
       (totalDistanceExcludingFirst / 1000) *
       REIMBURSEMENT_RATE_PER_KM
     ).toFixed(2);
 
-    // NEW: total distance & reimbursement across ALL sessions, regardless of status
+    // Total distance & reimbursement across ALL sessions
     const totalDistanceAllSessions = group.sessions.reduce(
       (sum, session) => sum + (session.totalDistance || 0),
       0,
@@ -316,7 +390,6 @@ export async function exportTravelSessionsToExcel(
       REIMBURSEMENT_RATE_PER_KM
     ).toFixed(2);
 
-    // Use the pre-calculated counts from the GroupedSession
     const approvedCount = group.approvedSessions || 0;
     const rejectedCount = group.rejectedSessions || 0;
     const pendingCount = group.pendingSessions || 0;
@@ -367,10 +440,15 @@ export async function exportTravelSessionsToExcel(
       Date: group.date,
       "Start Time": formatDateTime(group.startTime),
       "End Time": formatDateTime(group.endTime),
-      "Payable Distance(km)": (totalDistanceExcludingFirst / 1000).toFixed(2),
-      "Payable Amount (₹)": reimbursementAmount,
-      "Total Distance (km)": (totalDistanceAllSessions / 1000).toFixed(2),
-      "Total Reimbursement (₹)": totalReimbursementAllSessions,
+      // Real numbers (not strings) so Excel treats them as numeric
+      "Payable Distance(km)": Number(
+        (totalDistanceExcludingFirst / 1000).toFixed(2),
+      ),
+      "Payable Amount (₹)": Number(reimbursementAmount),
+      "Total Distance (km)": Number(
+        (totalDistanceAllSessions / 1000).toFixed(2),
+      ),
+      "Total Reimbursement (₹)": Number(totalReimbursementAllSessions),
       "Total Sessions": group.totalSessions,
       "Approved Sessions": approvedCount,
       "Rejected Sessions": rejectedCount,
@@ -384,16 +462,16 @@ export async function exportTravelSessionsToExcel(
   await buildAndDownloadWorkbook(rows, filters);
 }
 
-// Fetch all travel sessions from API - MODIFIED to accept userId
+// Fetch all travel sessions from API - accepts userId
 async function fetchAllTravelSessionsForExport(
   startDate?: string,
   endDate?: string,
-  userId?: string, // Added userId parameter
+  userId?: string,
 ): Promise<ApiUserBlock[]> {
   const params: Record<string, string> = {};
   if (startDate) params.startDate = startDate;
   if (endDate) params.endDate = endDate;
-  if (userId) params.userId = userId; // Pass userId to API
+  if (userId) params.userId = userId;
 
   const response = await API.get<ApiResponse>(
     "/tracking/locationlog/get_all_travel_sessions",
@@ -521,7 +599,6 @@ function groupApiSessionsByUserAndDate(userBlocks: ApiUserBlock[]) {
         const g = groupedMap.get(groupKey)!;
         g.sessions.push(session);
 
-        // Update counts
         if (isApproved) g.approvedCount += 1;
         if (isRejected) g.rejectedCount += 1;
         if (isPending) g.pendingCount += 1;
@@ -544,14 +621,13 @@ function groupApiSessionsByUserAndDate(userBlocks: ApiUserBlock[]) {
   return Array.from(groupedMap.values());
 }
 
-// Build rows from API data - MODIFIED to remove client-side user filtering
+// Build rows from API data
 function buildRowsFromApiData(
   userBlocks: ApiUserBlock[],
-  filters: Pick<ExportFilters, "appliedSearch"> = {}, // Removed selectedUser from here
+  filters: Pick<ExportFilters, "appliedSearch"> = {},
 ): ExportRow[] {
   let filteredBlocks = userBlocks;
 
-  // Only apply search filter client-side (if needed)
   if (filters.appliedSearch) {
     const query = filters.appliedSearch.toLowerCase();
     filteredBlocks = filteredBlocks.filter(
@@ -578,15 +654,15 @@ function buildRowsFromApiData(
     if (sortedSessions.length === 0) {
       return {
         "Employee Code": group.employeeCode,
-        Name: group.fullName,
+        fullName: group.fullName,
         Department: group.departmentName,
         Role: group.role,
         "Allocated Area": group.allocatedArea,
         Date: group.date,
-        "Payable Distance(km)": "0.00",
-        "Payable Amount (₹)": "0.00",
-        "Total Distance (km)": "0.00",
-        "Total Reimbursement (₹)": "0.00",
+        "Payable Distance(km)": 0,
+        "Payable Amount (₹)": 0,
+        "Total Distance (km)": 0,
+        "Total Reimbursement (₹)": 0,
         "Start Time": "N/A",
         "End Time": "N/A",
         "Total Sessions": 0,
@@ -599,7 +675,6 @@ function buildRowsFromApiData(
       };
     }
 
-    // Use pre-calculated values from the group
     const totalDistanceExcludingFirst = group.reimbursableDistance;
     const reimbursementAmount = (
       (totalDistanceExcludingFirst / 1000) *
@@ -617,7 +692,6 @@ function buildRowsFromApiData(
       (lastSessionEnd.getTime() - firstSessionStart.getTime()) / 60000,
     );
 
-    // Use pre-calculated counts
     const approvedCount = group.approvedCount;
     const rejectedCount = group.rejectedCount;
     const pendingCount = group.pendingCount;
@@ -661,15 +735,20 @@ function buildRowsFromApiData(
 
     return {
       "Employee Code": group.employeeCode,
-      Name: group.fullName,
+      fullName: group.fullName,
       Department: group.departmentName,
       Role: group.role,
       "Allocated Area": group.allocatedArea,
       Date: group.date,
-      "Payable Distance(km)": (totalDistanceExcludingFirst / 1000).toFixed(2),
-      "Payable Amount (₹)": reimbursementAmount,
-      "Total Distance (km)": (group.totalDistanceAllSessions / 1000).toFixed(2),
-      "Total Reimbursement (₹)": totalReimbursementAllSessions,
+      // Real numbers (not strings) so Excel treats them as numeric
+      "Payable Distance(km)": Number(
+        (totalDistanceExcludingFirst / 1000).toFixed(2),
+      ),
+      "Payable Amount (₹)": Number(reimbursementAmount),
+      "Total Distance (km)": Number(
+        (group.totalDistanceAllSessions / 1000).toFixed(2),
+      ),
+      "Total Reimbursement (₹)": Number(totalReimbursementAllSessions),
       "Start Time": formatDateTime(group.startTime),
       "End Time": formatDateTime(group.endTime),
       "Total Sessions": sortedSessions.length,
@@ -683,7 +762,7 @@ function buildRowsFromApiData(
   });
 }
 
-// Main export function - MODIFIED to pass selectedUser to API
+// Main export function - passes selectedUser to API
 export async function exportAllTravelSessionsFromAPI(
   startDate: string,
   endDate: string,
@@ -695,18 +774,16 @@ export async function exportAllTravelSessionsFromAPI(
     );
   }
 
-  // Pass the selectedUser to the API fetch function
   const userBlocks = await fetchAllTravelSessionsForExport(
     startDate,
     endDate,
-    filters.selectedUser, // This will filter by user at API level
+    filters.selectedUser,
   );
 
   if (userBlocks.length === 0) {
     throw new Error("No travel sessions found for the selected date range.");
   }
 
-  // Build rows with only search filter (user filter already applied at API level)
   const rows = buildRowsFromApiData(userBlocks, {
     appliedSearch: filters.appliedSearch,
   });
