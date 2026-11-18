@@ -7,7 +7,7 @@ import { User } from "../../types/userTypes";
 import LoadingAnimation from "../../pages/UiElements/loadingAnimation";
 
 const BirthdayCardList: React.FC = () => {
-  const { isDarkMode } = useTheme(); // Removed unused themeConfig
+  const { isDarkMode } = useTheme();
   const { t } = useTranslation();
 
   // ✅ Access store state and actions
@@ -76,14 +76,13 @@ const BirthdayCardList: React.FC = () => {
     return roleMap[roleString.toLowerCase()] || roleString;
   };
 
-  // ✅ Derive birthday list using useMemo
-  // This replaces the local 'birthdayUsers' state and the complex useEffect
   const birthdayUsers = useMemo(() => {
-    // Cast 'users' to local User type if necessary, or rely on store types
     const validUsers = users as unknown as User[];
 
     return validUsers.filter((user) => {
       if (!user.birthDate) return false;
+      // ✅ Only active employees
+      if (!user.isActiveEmployee) return false;
       return isBirthdayToday(user.birthDate);
     });
   }, [users]);
@@ -168,17 +167,7 @@ const BirthdayCardList: React.FC = () => {
 
       <div className="relative z-10">
         <div className="text-center mb-8">
-          <div
-            className="inline-flex items-center justify-center p-4 rounded-2xl backdrop-blur-sm mb-4 bg-white"
-            // style={{
-            //   background: isDarkMode
-            //     ? "rgba(139, 92, 246, 0.2)"
-            //     : "rgba(139, 92, 246, 0.1)",
-            //   border: isDarkMode
-            //     ? "1px solid rgba(139, 92, 246, 0.3)"
-            //     : "1px solid rgba(139, 92, 246, 0.2)",
-            // }}
-          >
+          <div className="inline-flex items-center justify-center p-4 rounded-2xl backdrop-blur-sm mb-4 bg-white">
             <h2 className="text-2xl font-bold bg-lantern-blue-600 to-gray-600 bg-clip-text text-transparent">
               🎉 Today's Birthdays
             </h2>
@@ -254,8 +243,7 @@ const BirthdayCardList: React.FC = () => {
           </div>
         ) : (
           <div className="max-h-[400px] overflow-y-scroll overflow-x-hidden  pr-1 space-y-4">
-            {birthdayUsers.map((user, index) => {
-              // const age = calculateAge(user.birthDate);
+            {birthdayUsers.map((user) => {
               const formattedDate = formatBirthDate(user.birthDate);
 
               return (
@@ -274,9 +262,6 @@ const BirthdayCardList: React.FC = () => {
                       <div className="absolute -top-3 -right-3 w-10 h-10 rounded-full backdrop-blur-md flex items-center justify-center shadow-lg animate-bounce">
                         <span className="text-lg">🎂</span>
                       </div>
-                      {/* <div className="absolute -bottom-2 -left-2 w-6 h-6 rounded-full bg-transparent flex items-center justify-center text-xs font-bold text-yellow-800 shadow-md">
-                        {age}
-                      </div> */}
                     </div>
 
                     {/* User Info */}
