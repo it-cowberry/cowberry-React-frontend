@@ -56,6 +56,11 @@ import PendingReporteeSessionsWrapper from "./admin/components/PendingReporteeSe
 import NotAccessible from "./pages/AuthPages/NotAccessible";
 import PendingHrSessionWrapper from "./admin/components/PendingHrSessionWrapper";
 
+import GateAccess from "./gate/GateAccess";
+import VisitorPass from "./gate/VisitorPass";
+import DeskLimit from "./gate/DeskLimit";
+import GateAlerts from "./gate/GateAlerts";
+
 export default function App() {
   const { incomingCall, setIncomingCall, socket } = useSocketStore();
   const currentUserId = useSocketStore((s) => s.currentUserId);
@@ -64,8 +69,11 @@ export default function App() {
       <ScrollToTop />
 
       {/* <NotificationListener/> */}
+      <GateAlerts />
       <Routes>
         <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+        {/* Public page opened by visitors from their invitation link */}
+        <Route path="/visitor-pass/:token" element={<VisitorPass />} />
 
         <Route
           path="/loginwithotp"
@@ -80,9 +88,22 @@ export default function App() {
 
         <Route path="/" element={<SignIn />} />
         {/* new chat  */}
-        <Route path="/chat" element={<ChatInterface />} />
+        <Route
+          path="/chat"
+          element={
+            <DeskLimit>
+              <ChatInterface />
+            </DeskLimit>
+          }
+        />
         {/* Dashboard Layout */}
-        <Route element={<AppLayout />}>
+        <Route
+          element={
+            <DeskLimit>
+              <AppLayout />
+            </DeskLimit>
+          }
+        >
           {/* Home Page */}
 
           <Route
@@ -90,6 +111,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <Home />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/gate-access"
+            element={
+              <ProtectedRoute>
+                <GateAccess />
               </ProtectedRoute>
             }
           />

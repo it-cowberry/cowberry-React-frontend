@@ -21,7 +21,8 @@ import UsersGroupIcon from "../AnimatedIcons/users-group-icon";
 import BrandTelegramIcon from "../AnimatedIcons/brand-telegram-icon";
 import UserIcon from "../AnimatedIcons/user-icon";
 import ClockIcon from "../AnimatedIcons/clock-icon";
-import { MdOutlinePendingActions } from "react-icons/md";
+import { MdOutlinePendingActions, MdOutlineBadge } from "react-icons/md";
+import { GATE_MENU_ROLES } from "../gate/lib";
 
 type SubItem = {
   name: string;
@@ -95,6 +96,15 @@ const AppSidebar: React.FC = () => {
       name: t("menu.dashboard"),
       path: "/home",
       role: ["admin", "headofdepartment", "zonalmanager", "manager", "hr"],
+    },
+
+    {
+      icon: (
+        <MdOutlineBadge className="text-lantern-blue-600 dark:text-white" />
+      ),
+      name: "Gate Access",
+      path: "/gate-access",
+      role: GATE_MENU_ROLES,
     },
 
     {

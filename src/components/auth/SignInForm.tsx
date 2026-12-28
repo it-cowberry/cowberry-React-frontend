@@ -11,6 +11,7 @@ import ForgotPasswordModal from "./ForgotPasswordModal";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import ThemeToggleButton from "../common/ThemeToggleButton";
+import { homePathFor, isGateAdmin, isReceptionist } from "../../gate/lib";
 
 // Access Restriction Modal Component (unchanged)
 const AccessRestrictionModal = ({
@@ -30,6 +31,14 @@ const AccessRestrictionModal = ({
         title: "Access Restricted",
         message:
           "Field employees cannot login through the web portal. Please use the mobile app to access your account.",
+        buttonText: "Okay, Got it",
+        showDownloadButton: true,
+      };
+    } else if (userRole?.toLowerCase() === "watchman") {
+      return {
+        title: "Use the mobile app",
+        message:
+          "Watchman logins work in the Lantern360 mobile app, not on this website.",
         buttonText: "Okay, Got it",
         showDownloadButton: true,
       };
@@ -394,7 +403,11 @@ export default function SignInForm() {
       "head_of_department",
       "hod",
     ];
-    return allowedRoles.includes(normalizedRole);
+    return (
+      allowedRoles.includes(normalizedRole) ||
+      isGateAdmin(role) ||
+      isReceptionist(role)
+    );
   };
 
   const getLoginEndpoint = () => {
@@ -500,8 +513,8 @@ export default function SignInForm() {
     localStorage.setItem("username", user?.username || "");
     localStorage.setItem("employee_code", user?.employee_code || "");
     localStorage.setItem("email", user?.email || "");
-    localStorage.setItem("zone", user?.zone.name || "");
-    localStorage.setItem("zoneId", user?.zone.id || "");
+    localStorage.setItem("zone", user?.zone?.name || "");
+    localStorage.setItem("zoneId", user?.zone?.id || "");
     localStorage.setItem("mobileNo", user?.mobileNo || "");
     localStorage.setItem("token", tokens?.access || user?.accesstoken || "");
     localStorage.setItem("refreshToken", tokens?.refresh || "");
@@ -528,7 +541,7 @@ export default function SignInForm() {
         });
 
         setTimeout(() => {
-          navigate("/home", { replace: true });
+          navigate(homePathFor(userRole), { replace: true });
         }, 100);
       } catch (loginError) {
         console.error("Error in login function:", loginError);

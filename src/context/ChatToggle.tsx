@@ -11,6 +11,7 @@ const ChatToggle = () => {
     const isHiddenPage =
       location.pathname === "/chat" ||
       location.pathname.startsWith("/chat/") ||
+      location.pathname.startsWith("/visitor-pass/") ||
       location.pathname === "/login" ||
       location.pathname === "/" ||
       location.pathname === "/signin" ||

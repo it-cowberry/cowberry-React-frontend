@@ -6,6 +6,7 @@ import {
   MdOutlineAdd,
   MdAnnouncement,
   MdOutlinePendingActions,
+  MdOutlineBadge,
 } from "react-icons/md";
 import { FaCalendarAlt } from "react-icons/fa";
 import { MdListAlt } from "react-icons/md";
@@ -14,6 +15,7 @@ import { IoPersonAddOutline } from "react-icons/io5";
 import { GridIcon, PlugInIcon } from "../icons";
 import { PiUsersThreeBold } from "react-icons/pi";
 import { MessageCircle } from "lucide-react";
+import { GATE_MENU_ROLES, homePathFor } from "../gate/lib";
 
 // ── Role helpers (mirrors AppSidebar logic exactly) ──────────────────────────
 function normalizeRole(role: string | null): string | null {
@@ -47,6 +49,12 @@ type ArcItem = {
 
 // ── Nav config (role arrays mirror AppSidebar navItems exactly) ───────────────
 const buildArcItems = (): ArcItem[] => [
+  {
+    icon: <MdOutlineBadge className="text-xl" />,
+    label: "Gate",
+    path: "/gate-access",
+    role: GATE_MENU_ROLES,
+  },
   // {
   //   icon: <UserCircleIcon className="w-5 h-5" />,
   //   label: "Check-logs",
@@ -374,7 +382,7 @@ export default function MobileBottomNav() {
       <div className="lg:hidden fixed bottom-0  left-0 right-0 z-50 flex items-center justify-around bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700 h-16 px-4">
         {/* Home — always visible */}
         <Link
-          to="/home"
+          to={homePathFor(userRole)}
           className={`flex flex-col items-center gap-1 px-4 py-1 rounded-xl transition-colors
             ${isActive("/home") ? "text-lantern-blue-600" : "text-gray-500 dark:text-gray-400"}`}
         >
