@@ -1,6 +1,5 @@
 import { useState } from "react";
-import toast from "react-hot-toast";
-import { ApiError, Badge, Button, Field, Meta, Modal, Pager, Table, api, bioText, inputClass, readable, showError, useDebounced, useLoad } from "./shared";
+import { ApiError, Badge, Button, Field, Meta, Modal, Pager, Table, api, bioText, dateTime, inputClass, popup, readable, showError, useDebounced, useLoad } from "./shared";
 import { syncTone } from "./SyncTab";
 
 interface Access {
@@ -16,6 +15,9 @@ interface Employee {
   branchAccess: (Access & { branchId: number; branch: { name: string } })[];
   geofenceAccess: (Access & { geofenceId: number; allowCheckIn: boolean; allowCheckOut: boolean; geofence: { name: string } })[];
   devices: { deviceId: number; pin: string; fingers: number; face: boolean; palm: boolean }[];
+  mainDeviceId: number | null;
+  /** Where this person punched in the last 30 days, most used first. */
+  punchDevices: { deviceId: number; punches: number; lastPunchAt: string | null }[];
   lastSync: { status: string; message: string | null } | null;
 }
 interface EmployeeList {
@@ -24,6 +26,9 @@ interface EmployeeList {
   pageSize: number;
   employees: Employee[];
 }
+
+/** The device HR chose, otherwise the one the person really uses. */
+const mainDeviceOf = (e: Employee) => e.mainDeviceId ?? e.punchDevices[0]?.deviceId ?? null;
 
 /** Fingerprints are only known once the device itself has connected to Lantern. */
 const templateText = (meta: Meta, d: Employee["devices"][number]) =>
@@ -79,6 +84,13 @@ export default function EmployeesTab({ meta }: { meta: Meta }) {
             title: "Enrolled on",
             cell: (e) => e.devices.length ? e.devices.map((d) => <div key={d.deviceId}>{deviceName(d.deviceId)} <span className="text-xs text-gray-500">({enrolText(d)})</span></div>) : "-",
           },
+          {
+            title: "Main device",
+            cell: (e) => {
+              const id = mainDeviceOf(e);
+              return id ? <>{deviceName(id)}<div className="text-xs text-gray-500">{e.mainDeviceId ? "Set by HR" : "From punches"}</div></> : "-";
+            },
+          },
           { title: "Mobile locations", cell: (e) => e.geofenceAccess.map((g) => g.geofence.name).join(", ") || "Anywhere" },
           { title: "Last sync", cell: (e) => e.lastSync ? <span title={e.lastSync.message ?? ""}><Badge tone={syncTone(e.lastSync.status)}>{readable(e.lastSync.status)}</Badge></span> : "-" },
           {
@@ -86,7 +98,7 @@ export default function EmployeesTab({ meta }: { meta: Meta }) {
             cell: (e) => (
               <div className="flex gap-2">
                 <Button onClick={() => setAccess(e)}>Edit access</Button>
-                <Button variant="primary" disabled={!e.devices.length} title={e.devices.length ? "" : "Enrol the employee on one device first"} onClick={() => setSyncing(e)}>Sync to devices</Button>
+                <Button variant="primary" onClick={() => setSyncing(e)}>Sync to devices</Button>
               </div>
             ),
           },
@@ -115,7 +127,10 @@ const AccessForm = ({ meta, employee, onClose, onSaved }: { meta: Meta; employee
   const [places, setPlaces] = useState<Record<number, Place>>(
     Object.fromEntries(employee.geofenceAccess.map(({ geofenceId, allowCheckIn, allowCheckOut, validFrom, validTo }) => [geofenceId, { allowCheckIn, allowCheckOut, validFrom, validTo }])),
   );
+  const [mainDevice, setMainDevice] = useState(employee.mainDeviceId ? String(employee.mainDeviceId) : "");
   const [saving, setSaving] = useState(false);
+  const usual = employee.punchDevices[0];
+  const deviceName = (id: number) => meta.devices.find((d) => d.id === id)?.name ?? `Device ${id}`;
   const toggle = <T,>(map: Record<number, T>, id: number, value: T) => {
     const next = { ...map };
     if (id in next) delete next[id];
@@ -128,16 +143,22 @@ const AccessForm = ({ meta, employee, onClose, onSaved }: { meta: Meta; employee
       const { devicesToRemove } = await api<{ devicesToRemove: { id: number; name: string }[] }>("put", `/employees/${employee.id}/access`, {
         branches: Object.entries(branches).map(([branchId, v]) => ({ branchId: Number(branchId), ...v })),
         geofences: Object.entries(places).map(([geofenceId, v]) => ({ geofenceId: Number(geofenceId), ...v })),
+        mainDeviceId: mainDevice ? Number(mainDevice) : null,
       });
-      toast.success("Access saved");
-      if (
-        devicesToRemove.length &&
-        window.confirm(`${employee.name} is still enrolled on ${devicesToRemove.map((d) => d.name).join(", ")}, where they are no longer allowed. Remove them from these devices?`)
-      ) {
-        await api("post", "/sync/remove", { userId: employee.id, deviceIds: devicesToRemove.map((d) => d.id) });
-        toast.success("Removal started. See Sync jobs.");
-      }
       onSaved();
+      if (!devicesToRemove.length)
+        return void popup({ tone: "success", title: "Access saved", message: `The access of ${employee.name} is updated.` });
+      const remove = await popup({
+        tone: "warning",
+        title: "Access saved. Remove from devices too?",
+        message: `${employee.name} is still enrolled on ${devicesToRemove.map((d) => d.name).join(", ")}, where they are no longer allowed.`,
+        confirm: "Remove from devices",
+        cancel: "Keep enrolled",
+        danger: true,
+      });
+      if (!remove) return;
+      await api("post", "/sync/remove", { userId: employee.id, deviceIds: devicesToRemove.map((d) => d.id) });
+      void popup({ tone: "success", title: "Removal started", message: "Follow it in the Sync jobs tab." });
     } catch (err) {
       showError(err);
       setSaving(false);
@@ -145,6 +166,21 @@ const AccessForm = ({ meta, employee, onClose, onSaved }: { meta: Meta; employee
   };
   return (
     <Modal title={`Access for ${employee.name}`} wide onClose={onClose}>
+      <section className="mb-6 rounded-lg border border-gray-200 p-4 dark:border-gray-800">
+        <Field label="Main device" hint="The device this employee's attendance normally comes from. Punches on other allowed devices still count.">
+          <select className={inputClass} value={mainDevice} onChange={(e) => setMainDevice(e.target.value)}>
+            <option value="">{usual ? `Automatic (${deviceName(usual.deviceId)}, from punches)` : "Not set"}</option>
+            {meta.devices.filter((d) => d.isActive || d.id === employee.mainDeviceId).map((d) => (
+              <option key={d.id} value={d.id}>{d.name}{employee.devices.some((x) => x.deviceId === d.id) ? " (enrolled)" : ""}</option>
+            ))}
+          </select>
+        </Field>
+        <p className="mt-2 text-xs text-gray-500">
+          {employee.punchDevices.length
+            ? `Punches in the last 30 days: ${employee.punchDevices.map((p) => `${deviceName(p.deviceId)} ${p.punches} (last ${dateTime(p.lastPunchAt)})`).join(", ")}`
+            : "No device punches in the last 30 days."}
+        </p>
+      </section>
       <div className="grid gap-6 text-sm text-gray-800 md:grid-cols-2 dark:text-gray-200">
         <section>
           <h3 className="font-medium">Branches for biometric punches</h3>
@@ -193,22 +229,43 @@ const AccessForm = ({ meta, employee, onClose, onSaved }: { meta: Meta; employee
 };
 
 const SyncForm = ({ meta, employee, onClose, onSaved }: { meta: Meta; employee: Employee; onClose: () => void; onSaved: () => void }) => {
-  const best = [...employee.devices].sort((a, b) => b.fingers + Number(b.face) - a.fingers - Number(a.face))[0];
-  const [source, setSource] = useState(best.deviceId);
+  const active = (id: number) => meta.devices.find((d) => d.id === id)?.isActive;
+  const hasBio = (d: Employee["devices"][number]) => d.fingers > 0 || d.face || d.palm;
+  // A device that never connected may hold fingerprints Lantern has not read yet
+  const sources = employee.devices.filter((d) => active(d.deviceId) && (hasBio(d) || !meta.devices.find((x) => x.id === d.deviceId)?.connectedAt));
+  const main = mainDeviceOf(employee);
+  const best = [...sources].sort((a, b) => Number(hasBio(b)) - Number(hasBio(a)) || Number(b.deviceId === main) - Number(a.deviceId === main) || b.fingers - a.fingers)[0];
+  /** 0 = nothing to copy, the finger is scanned on the target device */
+  const [source, setSource] = useState(best?.deviceId ?? 0);
   const [targets, setTargets] = useState<number[]>([]);
   const [question, setQuestion] = useState<{ code: string; message: string } | null>(null);
   const [choices, setChoices] = useState<{ allowBranches?: boolean; onConflict?: "SKIP" | "REPLACE" }>({});
   const [saving, setSaving] = useState(false);
-  const others = meta.devices.filter((d) => d.isActive && d.id !== source);
+  const others = meta.devices.filter((d) => d.isActive && d.id !== source && (source || !employee.devices.some((x) => x.deviceId === d.id && hasBio(x))));
   const branchName = (id: number) => meta.branches.find((b) => b.id === id)?.name ?? "";
   const start = async (extra: typeof choices = {}) => {
     const all = { ...choices, ...extra };
     setChoices(all);
     setSaving(true);
     try {
-      const { jobs } = await api<{ jobs: number }>("post", "/sync", { userId: employee.id, sourceDeviceId: source, targetDeviceIds: targets, ...all });
-      toast.success(jobs ? "Sync started. Follow it in Sync jobs." : "Nothing to do. The employee is already on these devices.");
+      const { jobs } = await api<{ jobs: number }>("post", "/sync", { userId: employee.id, sourceDeviceId: source || undefined, targetDeviceIds: targets, ...all });
       onSaved();
+      const offline = meta.devices.filter((d) => (targets.includes(d.id) || d.id === source) && !d.online).map((d) => d.name);
+      void popup(
+        !jobs
+          ? { tone: "info", title: "Nothing to do", message: `${employee.name} is already on these devices.` }
+          : {
+              tone: offline.length ? "warning" : "success",
+              title: "Sync started",
+              message: (
+                <>
+                  <p>{source ? `The fingerprint of ${employee.name} is being copied.` : `${employee.name} is being created on the device. Then open Sync jobs, press Enrol on device and let the employee scan the finger.`}</p>
+                  {offline.length > 0 && <p className="mt-2">Offline now: {offline.join(", ")}. The sync continues when it is online, within 24 hours.</p>}
+                  <p className="mt-2">Follow it in the Sync jobs tab.</p>
+                </>
+              ),
+            },
+      );
     } catch (err) {
       const { code, message } = err as ApiError;
       if (code === "ALREADY_ON_DEVICE" || code === "BRANCH_NOT_ALLOWED") setQuestion({ code, message });
@@ -223,19 +280,23 @@ const SyncForm = ({ meta, employee, onClose, onSaved }: { meta: Meta; employee: 
   };
   return (
     <Modal title={`Sync ${employee.name} to devices`} onClose={onClose}>
-      <p className="mb-4 text-sm text-gray-600 dark:text-gray-400">User ID {employee.employeeCode}. The fingerprint and face are copied from one device to the others. No new enrolment is needed when the models are compatible.</p>
+      <p className="mb-4 text-sm text-gray-600 dark:text-gray-400">{source
+        ? "The fingerprint and face are copied from one device to the others. No new enrolment is needed when the models are compatible."
+        : "There is no fingerprint to copy. The employee is created on the device, and then scans the finger there once."}</p>
       <Field label="Copy from">
-        <select className={inputClass} value={source} onChange={(e) => change(() => { setSource(Number(e.target.value)); setTargets([]); })}>
-          {employee.devices.map((d) => <option key={d.deviceId} value={d.deviceId}>{meta.devices.find((x) => x.id === d.deviceId)?.name} ({templateText(meta, d)})</option>)}
+        <select className={inputClass} value={source} disabled={!sources.length} onChange={(e) => change(() => { setSource(Number(e.target.value)); setTargets([]); })}>
+          {sources.map((d) => <option key={d.deviceId} value={d.deviceId}>{meta.devices.find((x) => x.id === d.deviceId)?.name} ({templateText(meta, d)}){d.deviceId === main ? " - main device" : ""}</option>)}
+          <option value={0}>No copy, scan the finger on the device</option>
         </select>
       </Field>
       <fieldset className="my-4 max-h-64 overflow-y-auto text-sm text-gray-800 dark:text-gray-200">
         <legend className="mb-1 font-medium">Copy to</legend>
-        {!others.length && <p className="text-gray-500">There is no other device yet. Add the second device in the Devices tab. Everyone is then copied to it automatically.</p>}
+        {!others.length && <p className="text-gray-500">There is no other device to sync to. Add one in the Devices tab.</p>}
         {others.map((d) => (
           <label key={d.id} className="flex items-center gap-2 py-1.5">
             <input type="checkbox" checked={targets.includes(d.id)} onChange={() => change(() => setTargets((t) => (t.includes(d.id) ? t.filter((x) => x !== d.id) : [...t, d.id])))} />
             {d.name} <span className="text-gray-500">{branchName(d.branchId)}</span>
+            <Badge tone={d.online ? "green" : "red"}>{d.online ? "Online" : "Offline"}</Badge>
             {employee.devices.some((x) => x.deviceId === d.id) && <Badge>Already enrolled</Badge>}
           </label>
         ))}

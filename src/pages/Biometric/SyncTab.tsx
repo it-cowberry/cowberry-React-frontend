@@ -1,6 +1,5 @@
 import { useState } from "react";
-import toast from "react-hot-toast";
-import { Badge, Button, Pager, Table, api, dateTime, readable, showError, useLoad } from "./shared";
+import { Badge, Button, Pager, Table, api, dateTime, popup, readable, showError, useLoad } from "./shared";
 
 interface Job {
   id: number;
@@ -38,9 +37,9 @@ export default function SyncTab() {
     setStarting(true);
     try {
       const { copies, employees, notConnected } = await api<{ copies: number; employees: number; notConnected: string[] }>("post", "/sync/all");
-      if (copies) toast.success(`Copying ${employees} employee(s), ${copies} copies in total.`);
-      else if (notConnected.length) toast.error(`Waiting for ${notConnected.join(", ")} to connect and send its users.`);
-      else toast.success("Everyone is already where they should be.");
+      if (copies) void popup({ tone: "success", title: "Sync started", message: `Copying ${employees} employee(s), ${copies} copies in total.` });
+      else if (notConnected.length) void popup({ tone: "warning", title: "Nothing copied yet", message: `Waiting for ${notConnected.join(", ")} to connect and send its users.` });
+      else void popup({ tone: "success", title: "Nothing to do", message: "Everyone is already where they should be." });
       reload();
       coverage.reload();
     } catch (err) {
@@ -52,7 +51,7 @@ export default function SyncTab() {
   const act = async (path: string, message: string, body: object = {}) => {
     try {
       await api("post", `/sync/${path}`, body);
-      toast.success(message);
+      void popup({ tone: "success", title: "Done", message });
       reload();
     } catch (err) {
       showError(err);
@@ -102,7 +101,7 @@ export default function SyncTab() {
         columns={[
           { title: "Job", cell: (j) => j.id },
           { title: "Employee", cell: (j) => <>{j.employeeName}<div className="text-xs text-gray-500">User ID {j.pin}</div></> },
-          { title: "What", cell: (j) => (j.type === "REMOVE" ? `Remove from ${j.targetDevice.name}` : `${j.sourceDevice?.name ?? "?"} to ${j.targetDevice.name}`) },
+          { title: "What", cell: (j) => (j.type === "REMOVE" ? `Remove from ${j.targetDevice.name}` : j.sourceDevice ? `${j.sourceDevice.name} to ${j.targetDevice.name}` : `Create on ${j.targetDevice.name}`) },
           { title: "Status", cell: (j) => <><Badge tone={syncTone(j.status)}>{readable(j.status)}</Badge><div className="mt-1 max-w-sm text-xs text-gray-500">{j.message}</div></> },
           { title: "Requested", cell: (j) => <>{j.requestedByName}<div className="text-xs text-gray-500">{dateTime(j.createdAt)}</div></> },
           { title: "Finished", cell: (j) => dateTime(j.completedAt) },

@@ -1,8 +1,11 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { AxiosError } from "axios";
 import { X } from "lucide-react";
-import toast from "react-hot-toast";
 import API from "../../api/axios";
+import { popup } from "./popup";
+import { Button } from "./ui";
+
+export { Button, popup };
 
 export const BIOMETRIC_ROLES = [
   "hr",
@@ -24,7 +27,7 @@ export interface Branch {
 export interface Meta {
   today: string;
   branches: Branch[];
-  devices: { id: number; name: string; branchId: number; direction: Direction; isActive: boolean; connectedAt: string | null }[];
+  devices: { id: number; name: string; branchId: number; direction: Direction; isActive: boolean; connectedAt: string | null; online: boolean }[];
   geofences: { id: number; name: string; isActive: boolean }[];
 }
 
@@ -51,7 +54,7 @@ export const api = async <T,>(method: "get" | "post" | "put", path: string, payl
   }
 };
 export const showError = (error: unknown) =>
-  toast.error(error instanceof Error ? error.message : "Something went wrong.");
+  void popup({ tone: "error", title: "Could not do this", message: error instanceof Error ? error.message : "Something went wrong." });
 
 /** Loads data, keeps only the latest answer, and can refresh by itself. */
 export const useLoad = <T,>(path: string, params: Record<string, unknown> = {}, refreshMs = 0) => {
@@ -121,25 +124,6 @@ export const bioText = (d: { fingers: number; face: boolean; palm: boolean }) =>
 // ---------- building blocks ----------
 export const inputClass =
   "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-lantern-blue-600 focus:outline-none focus:ring-1 focus:ring-lantern-blue-600 dark:border-gray-700 dark:bg-gray-900 dark:text-white";
-
-export const Button = ({
-  variant = "secondary",
-  className = "",
-  ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" }) => (
-  <button
-    type="button"
-    {...props}
-    className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
-      {
-        primary: "bg-lantern-blue-600 text-white hover:opacity-90",
-        secondary:
-          "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200",
-        danger: "border border-red-300 bg-white text-red-700 hover:bg-red-50 dark:bg-gray-800 dark:text-red-400",
-      }[variant]
-    } ${className}`}
-  />
-);
 
 export const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
   <label className="block">

@@ -5,6 +5,7 @@ import EmployeesTab from "./EmployeesTab";
 import HistoryTab from "./HistoryTab";
 import LocationsTab from "./LocationsTab";
 import SyncTab from "./SyncTab";
+import { PopupHost } from "./popup";
 import { Meta, useLoad } from "./shared";
 
 const TABS = [
@@ -49,6 +50,7 @@ export default function BiometricPage() {
       {meta && tab === "sync" && <SyncTab />}
       {meta && tab === "locations" && <LocationsTab meta={meta} onChange={reload} />}
       {meta && tab === "history" && <HistoryTab />}
+      <PopupHost />
     </div>
   );
 }

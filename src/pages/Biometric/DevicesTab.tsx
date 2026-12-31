@@ -1,6 +1,6 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { Badge, Button, Direction, Field, Meta, Modal, Table, api, bioText, dateTime, directionLabel, inputClass, showError, useLoad } from "./shared";
+import { Badge, Button, Direction, Field, Meta, Modal, Table, api, bioText, dateTime, directionLabel, inputClass, popup, showError, useLoad } from "./shared";
 
 interface Device {
   id: number;
@@ -39,13 +39,15 @@ export default function DevicesTab({ meta, onChange }: { meta: Meta; onChange: (
     setBusy(device.id);
     try {
       const result = await api<{ online: boolean; lastSeenAt: string | null }>("get", `/devices/${device.id}/status`);
-      if (result.online) toast.success(`${device.name} is connected. Last call: ${dateTime(result.lastSeenAt)}`);
-      else
-        toast.error(
-          result.lastSeenAt
-            ? `${device.name} is offline since ${dateTime(result.lastSeenAt)}. Check its power and internet.`
-            : `${device.name} has never called Lantern. Check the server address on the device.`,
-        );
+      void popup({
+        tone: result.online ? "success" : "error",
+        title: `${device.name} is ${result.online ? "connected" : "offline"}`,
+        message: result.online
+          ? `Last call: ${dateTime(result.lastSeenAt)}`
+          : result.lastSeenAt
+            ? `Offline since ${dateTime(result.lastSeenAt)}. Check its power and internet.`
+            : "It has never called Lantern. Check the server address on the device.",
+      });
       reload();
     } catch (err) {
       showError(err);
@@ -200,10 +202,14 @@ interface Details {
 const DeviceDetails = ({ device, onClose }: { device: Device; onClose: () => void }) => {
   const { data, error, loading } = useLoad<Details>(`/devices/${device.id}`);
   const run = async (action: string, question?: string) => {
-    if (question && !window.confirm(question)) return;
+    if (question && !(await popup({ tone: "warning", title: "Please confirm", message: question, confirm: "Yes, continue", danger: true }))) return;
     try {
       const { online } = await api<{ online: boolean }>("post", `/devices/${device.id}/command`, { action });
-      toast.success(online ? "Sent. The device answers within a minute." : "Saved. It runs when the device is online again.");
+      void popup({
+        tone: online ? "success" : "warning",
+        title: online ? "Sent to the device" : "The device is offline",
+        message: online ? "The device answers within a minute." : "The request is saved and runs when the device is online again.",
+      });
     } catch (err) {
       showError(err);
     }
