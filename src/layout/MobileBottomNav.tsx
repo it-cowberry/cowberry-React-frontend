@@ -6,6 +6,7 @@ import {
   MdOutlineAdd,
   MdAnnouncement,
   MdOutlinePendingActions,
+  MdFingerprint,
 } from "react-icons/md";
 import { FaCalendarAlt } from "react-icons/fa";
 import { MdListAlt } from "react-icons/md";
@@ -14,6 +15,7 @@ import { IoPersonAddOutline } from "react-icons/io5";
 import { GridIcon, PlugInIcon } from "../icons";
 import { PiUsersThreeBold } from "react-icons/pi";
 import { MessageCircle } from "lucide-react";
+import { BIOMETRIC_ROLES } from "../pages/Biometric/shared";
 
 // ── Role helpers (mirrors AppSidebar logic exactly) ──────────────────────────
 function normalizeRole(role: string | null): string | null {
@@ -53,6 +55,12 @@ const buildArcItems = (): ArcItem[] => [
   //   path: "/employeecheckin",
   //   role: ["admin", "manager", "hr", "zonalmanager", "headofdepartment"],
   // },
+  {
+    icon: <MdFingerprint className="text-xl" />,
+    label: "Biometric",
+    path: "/biometric",
+    role: BIOMETRIC_ROLES,
+  },
   {
     icon: <MdListAlt className="text-xl" />,
     label: "Travel session",
@@ -142,6 +150,8 @@ const buildArcItems = (): ArcItem[] => [
 
 // ── Arc math ─────────────────────────────────────────────────────────────────
 const MAIN_RADIUS = 130;
+// Six or more items need a wider arc, or the labels run into the icons below them
+const WIDE_RADIUS = 152;
 
 function getArcPos(angleDeg: number, radius: number) {
   const rad = (angleDeg * Math.PI) / 180;
@@ -195,6 +205,7 @@ export default function MobileBottomNav() {
     });
 
   const mainAngles = spreadAngles(visibleArcItems.length);
+  const radius = visibleArcItems.length > 5 ? WIDE_RADIUS : MAIN_RADIUS;
 
   const closeAll = () => {
     setIsOpen(false);
@@ -219,9 +230,9 @@ export default function MobileBottomNav() {
           bottom: 64,
           left: "50%",
           transform: "translateX(-50%)",
-          width: 320,
-          height: 180,
-          borderRadius: "160px 160px 0 0",
+          width: (radius + 30) * 2,
+          height: radius + 50,
+          borderRadius: `${radius + 30}px ${radius + 30}px 0 0`,
           background: "rgba(255,255,255,0.95)",
           border: "0.5px solid #e2e8f0",
           zIndex: 41,
@@ -234,7 +245,7 @@ export default function MobileBottomNav() {
 
       {/* Arc items */}
       {visibleArcItems.map((item, i) => {
-        const { x, y } = getArcPos(mainAngles[i], MAIN_RADIUS);
+        const { x, y } = getArcPos(mainAngles[i], radius);
         const active = item.path ? isActive(item.path) : isParentActive(item);
         const subOpen = openSubMenu === i;
         const sAngles = item.subItems ? subArcAngles(item.subItems.length) : [];
