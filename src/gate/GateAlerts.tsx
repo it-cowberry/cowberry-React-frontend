@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { Bell, X } from "lucide-react";
 import toast from "react-hot-toast";
-import { errorText, gate, label, Page, Visit } from "./lib";
-import { chime, LiveAlert, onLive, startLive, startRing, stopLive, stopRing } from "./live";
+import { currentRole, errorText, gate, isGateAdmin, label, Page, Visit } from "./lib";
+import { chime, LiveAlert, onLive, onSoundChange, prepareSound, soundOn, soundReady, startLive, startRing, stopLive, stopRing } from "./live";
 import { Btn, Input, Photo } from "./ui";
 
 type Item = LiveAlert & { key: string; visit?: Visit };
@@ -40,17 +40,22 @@ const GateAlerts = () => {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const [blocked, setBlocked] = useState(false);
+  const [ready, setReady] = useState(soundReady);
   const current = useRef(items);
   current.current = items;
   const closed = useRef(new Set<string>());
 
-  const add = useCallback(async (alert: LiveAlert) => {
+  useEffect(() => onSoundChange(() => setReady(soundReady())), []);
+
+  const add = useCallback(async (alert: LiveAlert, again = false) => {
     const key = keyOf(alert);
-    if (closed.current.has(key) || current.current.some((i) => i.key === key)) return;
+    // Asked again, for example when an invited visitor reaches the gate: show and ring again
+    if (again) closed.current.delete(key);
+    else if (closed.current.has(key) || current.current.some((i) => i.key === key)) return;
     const item = await check({ ...alert, key });
     if (item === null) return;
-    setItems((old) => (old.some((i) => i.key === key) ? old : [...old, item ?? { ...alert, key }]));
+    const shown = item ?? { ...alert, key };
+    setItems((old) => (old.some((i) => i.key === key) ? old.map((i) => (i.key === key ? shown : i)) : [...old, shown]));
   }, []);
 
   useEffect(() => {
@@ -65,7 +70,7 @@ const GateAlerts = () => {
         desktop(alert);
         if (alert.popup) {
           if (!alert.ring) void chime();
-          void add(alert);
+          void add(alert, true);
           return;
         }
         void chime();
@@ -89,6 +94,7 @@ const GateAlerts = () => {
             .forEach((r) => (r.visitId || r.exceptionId) && void add({ ...r, ring: true, popup: true })),
         ).catch(() => undefined),
     });
+    prepareSound();
     startLive();
     return () => {
       stop();
@@ -102,26 +108,29 @@ const GateAlerts = () => {
   const item = items[0];
   useEffect(() => { setRejecting(false); setReason(""); }, [item?.key]);
 
-  // Ring while an answer is needed, for a minute at most.
-  const ringKey = items.find((i) => i.ring)?.key;
+  // Ring while an answer is needed, for a minute at most. Asking again rings again.
+  const ringing = items.find((i) => i.ring);
+  const ringKey = ringing && `${ringing.key}:${ringing.id}`;
   useEffect(() => {
     if (!ringKey) return undefined;
-    let over = false;
-    const ring = () => void startRing().then((ok) => !over && setBlocked(!ok));
-    ring();
-    // The browser allows sound only after a click somewhere on the page.
-    window.addEventListener("pointerdown", ring, { once: true });
-    const timer = setTimeout(() => { over = true; window.removeEventListener("pointerdown", ring); stopRing(); }, RING_MS);
+    void startRing();
+    const timer = setTimeout(stopRing, RING_MS);
     return () => {
-      over = true;
       clearTimeout(timer);
-      window.removeEventListener("pointerdown", ring);
       stopRing();
-      setBlocked(false);
     };
   }, [ringKey]);
 
-  if (!item) return null;
+  const silent = signedIn && !ready && soundOn();
+  if (!item)
+    return silent && isGateAdmin(currentRole()) ? (
+      <button
+        type="button"
+        className="fixed bottom-24 left-3 z-[99999] flex items-center gap-2 rounded-full bg-lantern-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg lg:bottom-5"
+      >
+        <Bell size={16} /> Click to turn on alert sound
+      </button>
+    ) : null;
   const close = () => {
     closed.current.add(item.key);
     setItems((old) => old.filter((i) => i.key !== item.key));
@@ -170,7 +179,7 @@ const GateAlerts = () => {
       ) : (
         <p className="text-sm text-gray-700 dark:text-gray-300">{item.body}</p>
       )}
-      {blocked && <p className="mt-3 text-sm font-medium text-amber-700 dark:text-amber-300">Click anywhere to turn on the sound.</p>}
+      {silent && item.ring && <p className="mt-3 text-sm font-medium text-amber-700 dark:text-amber-300">Click anywhere to turn on the sound.</p>}
       {rejecting ? (
         <div className="mt-4 space-y-2">
           <Input autoFocus placeholder="Reason for rejecting" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />

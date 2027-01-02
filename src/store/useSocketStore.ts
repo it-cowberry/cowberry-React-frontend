@@ -38,7 +38,8 @@ export const useSocketStore = create<SocketState>((set, get) => ({
     if (socket?.connected) return;
 
     const newSocket = io(SOCKET_URL, {
-      transports: ["websocket"],
+      transports: ["websocket", "polling"],
+      tryAllTransports: true, // plain requests when a proxy on the way refuses WebSocket
       auth: { token: localStorage.getItem("token") },
     });
 

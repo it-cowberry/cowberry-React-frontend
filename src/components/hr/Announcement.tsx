@@ -77,7 +77,8 @@ const CreateAnnouncement = () => {
     const cleanToken = token.replace(/^["']|["']$/g, "");
 
     const socket = io(SOCKET_URL, {
-      transports: ["websocket"],
+      transports: ["websocket", "polling"],
+      tryAllTransports: true, // plain requests when a proxy on the way refuses WebSocket
       auth: { token: cleanToken },
       path: "/socket.io",
     });

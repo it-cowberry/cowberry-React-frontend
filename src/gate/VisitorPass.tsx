@@ -75,7 +75,8 @@ const RegisterForm = ({ link, pass, onDone }: { link: string; pass: Pass; onDone
   };
   return (
     <Box>
-      <h2 className="mb-4 text-lg font-semibold">Your details</h2>
+      <h2 className="mb-1 text-lg font-semibold">Coming later? Save time at the gate</h2>
+      <p className="mb-4 text-sm text-gray-600">Send your details now, so your visit can be approved before you arrive. This is optional.</p>
       <form onSubmit={submit} className="space-y-4">
         <div className="flex items-center gap-4">
           {preview && <img src={preview} alt="Your photo" className="h-24 w-24 rounded-xl object-cover" />}
@@ -148,7 +149,7 @@ const QrPass = ({ link, inside }: { link: string; inside: boolean }) => {
 };
 
 const MESSAGES: Record<string, [string, string]> = {
-  PENDING_APPROVAL: ["Waiting for approval", "Keep this page open or come back later. Your QR code appears here once your visit is approved."],
+  PENDING_APPROVAL: ["Waiting for approval", "Keep this page open. If you are at the gate, show the QR code to the guard."],
   REJECTED: ["Visit not approved", "Please contact your host."],
   CANCELLED: ["Visit cancelled", "Please contact your host."],
   REVOKED: ["Pass cancelled", "Please contact your host."],
@@ -171,8 +172,8 @@ const VisitorPass = () => {
       } else setError(errorText(e));
     }
   }, [link]);
-  // While the visitor fills in the form nothing can change, so there is no polling.
-  const polls = !pass || ["PENDING_APPROVAL", "APPROVED", "CHECKED_IN"].includes(pass.status);
+  // The guard can also register the visitor at the gate, so keep looking before registration too.
+  const polls = !pass || ["INVITED", "PENDING_APPROVAL", "APPROVED", "CHECKED_IN"].includes(pass.status);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     if (!polls) return;
@@ -193,10 +194,10 @@ const VisitorPass = () => {
         {!pass && !error && <p className="text-center text-sm text-gray-600">Loading…</p>}
         {pass && (
           <>
+            {["INVITED", "PENDING_APPROVAL", "APPROVED", "CHECKED_IN"].includes(pass.status) && <QrPass link={link} inside={pass.status === "CHECKED_IN"} />}
             {pass.status === "INVITED" && (pass.needsOtp
               ? <Verify link={link} pass={pass} onDone={setPass} />
               : <RegisterForm link={link} pass={pass} onDone={setPass} />)}
-            {["APPROVED", "CHECKED_IN"].includes(pass.status) && <QrPass link={link} inside={pass.status === "CHECKED_IN"} />}
             {message && <Box><h2 className="text-lg font-semibold">{message[0]}</h2><p className="mt-1 text-sm text-gray-600">{message[1]}</p></Box>}
             <Box>
               <div className="flex gap-4">

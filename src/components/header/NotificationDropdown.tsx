@@ -5,6 +5,7 @@ import { Dropdown } from "../ui/dropdown/Dropdown";
 import { DropdownItem } from "../ui/dropdown/DropdownItem";
 import AnnouncementModal from "./AnnouncementModal";
 import API from "../../api/axios";
+import { audioOutput } from "../../gate/live";
 
 interface Announcement {
   id: number;
@@ -128,7 +129,6 @@ export default function NotificationDropdown() {
   } | null>(null);
 
   const socketRef = useRef<Socket | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
 
   const accessToken = localStorage.getItem("accessToken");
 
@@ -154,12 +154,7 @@ export default function NotificationDropdown() {
   const playNotificationSound = (priority: string) => {
     if (priority === "low") return;
     try {
-      if (!audioCtxRef.current) {
-        audioCtxRef.current = new (
-          window.AudioContext || (window as any).webkitAudioContext
-        )();
-      }
-      const ctx = audioCtxRef.current;
+      const ctx = audioOutput(); // the output that the first click on the page turned on
 
       // Resume if suspended (browser autoplay policy)
       if (ctx.state === "suspended") ctx.resume();
@@ -342,7 +337,8 @@ export default function NotificationDropdown() {
     const cleanToken = accessToken.replace(/^["']|["']$/g, "");
 
     const socket = io(SOCKET_URL, {
-      transports: ["websocket"],
+      transports: ["websocket", "polling"],
+      tryAllTransports: true, // plain requests when a proxy on the way refuses WebSocket
       auth: { token: cleanToken },
       path: "/socket.io",
     });
