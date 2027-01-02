@@ -98,10 +98,13 @@ export const InsideNow = () => {
 };
 
 const today = () => isoDate();
+/** What the guard wrote at the exit. */
+const GuardNote = ({ text }: { text: string | null }) =>
+  text ? <div className="min-w-40 max-w-xs whitespace-pre-wrap break-words">{text}</div> : null;
 type Entry = {
   id: string | number; eventNo: string | null; at: string; outcome: string; type: string | null; category: string | null;
   name: string; code: string | null; department: string | null; hostName: string | null; site: string; gate: string | null;
-  direction: string; method: string; anomaly: string | null; guard: string; reason: string | null;
+  direction: string; method: string; anomaly: string | null; guard: string; reason: string | null; note: string | null;
 };
 
 export const Register = () => {
@@ -178,7 +181,7 @@ export const Register = () => {
           ["Site and gate", (r) => [r.site, r.gate].filter(Boolean).join(", ")],
           ["How", (r) => (r.method === "QR" ? "QR" : label(r.method))],
           ["Guard", (r) => r.guard],
-          ["Note", (r) => <>{(r.anomaly || r.reason) && <Tag colour={r.reason ? "red" : "amber"} text={label(r.anomaly ?? r.reason)} />}<div className="text-xs text-gray-500">{r.eventNo}</div></>],
+          ["Note", (r) => <>{(r.anomaly || r.reason) && <Tag colour={r.reason ? "red" : "amber"} text={label(r.anomaly ?? r.reason)} />}<GuardNote text={r.note} /><div className="text-xs text-gray-500">{r.eventNo}</div></>],
         ]}
       />
     </Card>
@@ -187,7 +190,7 @@ export const Register = () => {
 
 type Move = {
   id: number; date: string; code: string | null; name: string; department: string | null; site: string; gate: string | null;
-  outAt: string; inAt: string | null; minutesOutside: number | null; returnedNextDay: boolean; guard: string;
+  outAt: string; inAt: string | null; minutesOutside: number | null; returnedNextDay: boolean; guard: string; note: string | null;
 };
 const duration = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`);
 
@@ -239,6 +242,7 @@ export const Movement = () => {
           ["Back in", (r) => (r.inAt ? (r.returnedNextDay ? dateTime(r.inAt) : timeOnly(r.inAt)) : <Tag text="Not recorded" />)],
           ["Time outside", (r) => (r.minutesOutside === null ? "" : r.returnedNextDay ? "Next day" : duration(r.minutesOutside))],
           ["Guard", (r) => r.guard],
+          ["Note", (r) => <GuardNote text={r.note} />],
         ]}
       />
     </Card>
