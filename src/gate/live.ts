@@ -40,7 +40,8 @@ const signInAgain = (current: Socket, wait: number) => {
 export const startLive = () => {
   if (socket) return;
   const current = io(`${server}/gate`, {
-    transports: ["websocket"],
+    transports: ["websocket", "polling"],
+    tryAllTransports: true, // plain requests when a proxy on the way refuses WebSocket
     forceNew: true, // never share the connection with the chat
     auth: (send) => send({ token: localStorage.getItem("accessToken") }),
   });
