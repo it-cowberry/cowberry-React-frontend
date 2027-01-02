@@ -6,11 +6,8 @@ import {
   MdOutlineAdd,
   MdAnnouncement,
   MdOutlinePendingActions,
-<<<<<<< HEAD
   MdOutlineBadge,
-=======
   MdFingerprint,
->>>>>>> origin/Biometric-lantern360
 } from "react-icons/md";
 import { FaCalendarAlt } from "react-icons/fa";
 import { MdListAlt } from "react-icons/md";
@@ -19,11 +16,8 @@ import { IoPersonAddOutline } from "react-icons/io5";
 import { GridIcon, PlugInIcon } from "../icons";
 import { PiUsersThreeBold } from "react-icons/pi";
 import { MessageCircle } from "lucide-react";
-<<<<<<< HEAD
 import { GATE_MENU_ROLES, homePathFor } from "../gate/lib";
-=======
 import { BIOMETRIC_ROLES } from "../pages/Biometric/shared";
->>>>>>> origin/Biometric-lantern360
 
 // ── Role helpers (mirrors AppSidebar logic exactly) ──────────────────────────
 function normalizeRole(role: string | null): string | null {

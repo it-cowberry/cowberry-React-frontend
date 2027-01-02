@@ -21,13 +21,9 @@ import UsersGroupIcon from "../AnimatedIcons/users-group-icon";
 import BrandTelegramIcon from "../AnimatedIcons/brand-telegram-icon";
 import UserIcon from "../AnimatedIcons/user-icon";
 import ClockIcon from "../AnimatedIcons/clock-icon";
-<<<<<<< HEAD
-import { MdOutlinePendingActions, MdOutlineBadge } from "react-icons/md";
+import { MdOutlinePendingActions, MdOutlineBadge, MdFingerprint } from "react-icons/md";
 import { GATE_MENU_ROLES } from "../gate/lib";
-=======
-import { MdOutlinePendingActions, MdFingerprint } from "react-icons/md";
 import { BIOMETRIC_ROLES } from "../pages/Biometric/shared";
->>>>>>> origin/Biometric-lantern360
 
 type SubItem = {
   name: string;
