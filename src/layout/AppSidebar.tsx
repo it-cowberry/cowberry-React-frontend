@@ -21,8 +21,13 @@ import UsersGroupIcon from "../AnimatedIcons/users-group-icon";
 import BrandTelegramIcon from "../AnimatedIcons/brand-telegram-icon";
 import UserIcon from "../AnimatedIcons/user-icon";
 import ClockIcon from "../AnimatedIcons/clock-icon";
+<<<<<<< HEAD
 import { MdOutlinePendingActions, MdOutlineBadge } from "react-icons/md";
 import { GATE_MENU_ROLES } from "../gate/lib";
+=======
+import { MdOutlinePendingActions, MdFingerprint } from "react-icons/md";
+import { BIOMETRIC_ROLES } from "../pages/Biometric/shared";
+>>>>>>> origin/Biometric-lantern360
 
 type SubItem = {
   name: string;
@@ -112,6 +117,14 @@ const AppSidebar: React.FC = () => {
       name: t("menu.EmployeeCheckin"),
       path: "/employeecheckin",
       role: ["admin", "manager", "hr", "zonalmanager", "headofdepartment"],
+    },
+    {
+      icon: (
+        <MdFingerprint className="text-lantern-blue-600 dark:text-white" />
+      ),
+      name: "Biometric",
+      path: "/biometric",
+      role: BIOMETRIC_ROLES,
     },
 
     {

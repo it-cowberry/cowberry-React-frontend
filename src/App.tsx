@@ -55,6 +55,8 @@ import ReporteeTravelSessionManager from "./Reportee-hr/reporteeSessionsList";
 import PendingReporteeSessionsWrapper from "./admin/components/PendingReporteeSessionsWrapper";
 import NotAccessible from "./pages/AuthPages/NotAccessible";
 import PendingHrSessionWrapper from "./admin/components/PendingHrSessionWrapper";
+import BiometricPage from "./pages/Biometric";
+import { BIOMETRIC_ROLES } from "./pages/Biometric/shared";
 
 import GateAccess from "./gate/GateAccess";
 import VisitorPass from "./gate/VisitorPass";
@@ -128,6 +130,14 @@ export default function App() {
             element={
               <ProtectedRoute allowedRoles={["hr", "admin"]}>
                 <CreateZonePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/biometric"
+            element={
+              <ProtectedRoute allowedRoles={BIOMETRIC_ROLES}>
+                <BiometricPage />
               </ProtectedRoute>
             }
           />
